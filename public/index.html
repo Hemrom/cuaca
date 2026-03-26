@@ -1,0 +1,1379 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Nowcasting Jawa Timur - BMKG</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:'Segoe UI',sans-serif;background:#0b1a2e;color:#e0eaff;min-height:100vh;padding-bottom:36px}
+    header{
+      background:linear-gradient(135deg,#0d2b55,#1a4a8a);
+      padding:12px 20px;display:flex;align-items:center;gap:12px;
+      border-bottom:2px solid #1e6fc8;
+    }
+    header h1{font-size:1.2rem;font-weight:700;color:#7ec8ff}
+    header p{font-size:0.75rem;color:#a0bce0}
+    #clock{margin-left:auto;text-align:right;font-size:0.82rem;color:#7ec8ff}
+    .tabs{
+      display:flex;gap:4px;padding:10px 16px;flex-wrap:wrap;
+      background:#0d1f3c;border-bottom:1px solid #1e3a6e;align-items:center;
+    }
+    .tab{
+      padding:6px 16px;border-radius:6px;cursor:pointer;font-size:0.8rem;
+      background:#132a50;color:#7ec8ff;border:1px solid #1e4a8a;transition:all .2s;
+    }
+    .tab.active,.tab:hover{background:#1a6fc8;color:#fff;border-color:#1a6fc8}
+    .refresh-btn{
+      margin-left:auto;background:#1a6fc8;color:#fff;border:none;
+      border-radius:6px;padding:6px 14px;cursor:pointer;font-size:0.8rem;
+    }
+    .refresh-btn:hover{background:#1a5aa0}
+    .panel{display:none;padding:16px}
+    .panel.active{display:block}
+    .section{
+      background:#0d1f3c;border-radius:10px;padding:14px;
+      border:1px solid #1e3a6e;margin-bottom:14px;
+    }
+    .section h2{font-size:0.95rem;color:#7ec8ff;margin-bottom:12px}
+
+    /* MAP */
+    #map{height:480px;border-radius:8px;border:1px solid #1e3a6e}
+    .map-controls{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:center}
+    .map-controls label{font-size:0.78rem;color:#a0bce0}
+    .map-controls select{
+      background:#132a50;color:#7ec8ff;border:1px solid #1e4a8a;
+      border-radius:5px;padding:4px 10px;font-size:0.78rem;cursor:pointer;
+    }
+    #radar-status{font-size:0.75rem;color:#5a8abf;margin-left:auto}
+    .anim-bar{
+      display:flex;gap:8px;align-items:center;margin-top:8px;
+      background:#091628;border-radius:6px;padding:8px 12px;
+    }
+    .anim-bar button{
+      background:#1a4a8a;color:#7ec8ff;border:none;border-radius:4px;
+      padding:4px 12px;cursor:pointer;font-size:0.8rem;
+    }
+    .anim-bar button:hover{background:#1a6fc8;color:#fff}
+    #frame-slider{flex:1;accent-color:#1a6fc8}
+    #frame-label{font-size:0.75rem;color:#5a8abf;min-width:150px;text-align:right}
+
+    /* KOTA */
+    .kota-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+    .kota-card{
+      background:#091628;border-radius:8px;padding:14px;
+      border:1px solid #1e3a6e;transition:transform .2s;
+    }
+    .kota-card:hover{transform:translateY(-2px);border-color:#1a6fc8}
+    .kota-card h3{font-size:0.88rem;color:#7ec8ff;margin-bottom:6px}
+    .kota-icon{font-size:2rem;margin-bottom:4px}
+    .kota-desc{font-size:0.78rem;color:#a0bce0;margin-bottom:6px}
+    .kota-detail{font-size:0.72rem;color:#5a8abf;line-height:1.8}
+    .kota-detail span{color:#e0eaff}
+    .badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:0.68rem;margin-top:4px}
+    .badge.hujan{background:#1a4a8a;color:#7ec8ff}
+    .badge.cerah{background:#1a4a1a;color:#7eff9a}
+    .badge.berawan{background:#3a3a1a;color:#ffe07e}
+
+    /* KEDIRI CLICKABLE */
+    .kota-card.clickable{cursor:pointer;position:relative}
+    .kota-card.clickable::after{
+      content:'🔍 Detail Kecamatan';font-size:0.65rem;color:#1a6fc8;
+      display:block;margin-top:6px;
+    }
+    .kota-card.clickable:hover{border-color:#1a6fc8;background:#0d2040}
+
+    /* MODAL */
+    .modal-overlay{
+      display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);
+      z-index:1000;overflow-y:auto;padding:20px;
+    }
+    .modal-overlay.open{display:flex;align-items:flex-start;justify-content:center}
+    .modal{
+      background:#0d1f3c;border-radius:12px;border:1px solid #1e6fc8;
+      width:100%;max-width:900px;padding:20px;position:relative;
+    }
+    .modal-header{
+      display:flex;align-items:center;justify-content:space-between;
+      margin-bottom:14px;border-bottom:1px solid #1e3a6e;padding-bottom:10px;
+    }
+    .modal-header h2{font-size:1rem;color:#7ec8ff}
+    .modal-close{
+      background:none;border:none;color:#7ec8ff;font-size:1.4rem;
+      cursor:pointer;line-height:1;
+    }
+    .modal-close:hover{color:#fff}
+
+    /* Filter bar */
+    .filter-bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
+    .filter-bar label{font-size:0.78rem;color:#a0bce0}
+    .filter-bar select,.filter-bar input{
+      background:#132a50;color:#7ec8ff;border:1px solid #1e4a8a;
+      border-radius:5px;padding:4px 10px;font-size:0.78rem;
+    }
+    #kec-summary{font-size:0.75rem;color:#5a8abf;margin-left:auto}
+
+    /* Kecamatan grid */
+    .kec-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+    .kec-card{
+      background:#091628;border-radius:8px;padding:10px;
+      border:1px solid #1e3a6e;
+    }
+    .kec-card h4{font-size:0.8rem;color:#7ec8ff;margin-bottom:2px}
+    .kec-wilayah{font-size:0.65rem;color:#5a8abf;margin-bottom:6px}
+    .kec-icon{font-size:1.6rem;margin-bottom:2px}
+    .kec-desc{font-size:0.72rem;color:#a0bce0;margin-bottom:4px}
+    .kec-detail{font-size:0.68rem;color:#5a8abf;line-height:1.7}
+    .kec-detail span{color:#e0eaff}
+    .kec-card.hujan-card{border-color:#1a6fc8;background:#091e38}
+    .kec-card.petir-card{border-color:#e05050;background:#1a0a0a}
+
+    /* LINK */
+    .link-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+    .link-card{
+      background:#091628;border-radius:8px;padding:12px;
+      border:1px solid #1e3a6e;text-decoration:none;color:inherit;
+      transition:all .2s;display:block;
+    }
+    .link-card:hover{border-color:#1a6fc8;background:#0d2040}
+    .link-card .licon{font-size:1.6rem;margin-bottom:4px}
+    .link-card h3{font-size:0.85rem;color:#7ec8ff;margin-bottom:3px}
+    .link-card p{font-size:0.72rem;color:#5a8abf}
+
+    .note{font-size:0.73rem;color:#5a8abf;margin-top:8px}
+    .note a{color:#7ec8ff}
+    .loading{text-align:center;padding:30px;color:#5a8abf;font-size:0.88rem}
+    #statusbar{
+      position:fixed;bottom:0;left:0;right:0;
+      background:#0d2040;border-top:1px solid #1e3a6e;
+      padding:5px 16px;font-size:0.7rem;color:#5a8abf;
+      display:flex;justify-content:space-between;align-items:center;
+    }
+    #statusbar span{color:#7ec8ff}
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>🌩️ Nowcasting Jawa Timur</h1>
+    <p>Monitoring Cuaca Real-Time — Radar &amp; Prakiraan BMKG</p>
+  </div>
+  <div id="clock"></div>
+</header>
+
+<div class="tabs">
+  <div class="tab active" onclick="showTab('radar',this)">📡 Radar Jawa</div>
+  <div class="tab" onclick="showTab('indonesia',this)">🌏 Radar Indonesia</div>
+  <div class="tab" onclick="showTab('kota',this)">🏙️ Cuaca Kota</div>
+  <div class="tab" onclick="showTab('link',this)">🔗 Link Resmi</div>
+  <button class="refresh-btn" onclick="refreshAll()">↻ Refresh</button>
+</div>
+
+<!-- RADAR -->
+<div id="panel-radar" class="panel active">
+  <div class="section">
+    <h2>📡 Radar Cuaca Real-Time — Pulau Jawa</h2>
+    <div class="map-controls">
+      <label>Layer:</label>
+      <select id="layer-select" onchange="changeBaseLayer()">
+        <option value="osm">🗺️ Peta Jalan</option>
+        <option value="satellite">🛰️ Satelit</option>
+        <option value="dark">🌑 Dark</option>
+      </select>
+      <label>Overlay:</label>
+      <select id="overlay-select" onchange="changeOverlay()">
+        <option value="radar">📡 Radar Hujan</option>
+        <option value="satellite_ir">🛰️ Awan Satelit (IR)</option>
+        <option value="both">📡+🛰️ Radar + Awan</option>
+      </select>
+      <label>Warna:</label>
+      <select id="color-select" onchange="showFrame(currentFrame)">
+        <option value="2">Biru–Merah</option>
+        <option value="3">Kuning–Merah</option>
+        <option value="4">Hijau–Merah</option>
+        <option value="6">Putih–Biru</option>
+        <option value="7">Hitam–Merah</option>
+      </select>
+      <label>Bencana:</label>
+      <button id="btn-gempa" onclick="toggleGempa()" style="padding:4px 10px;border-radius:5px;border:1px solid #1e4a8a;background:#132a50;color:#7ec8ff;cursor:pointer;font-size:0.78rem">
+        🔴 Gempa OFF
+      </button>
+      <button id="btn-gunung" onclick="toggleGunung()" style="padding:4px 10px;border-radius:5px;border:1px solid #1e4a8a;background:#132a50;color:#7ec8ff;cursor:pointer;font-size:0.78rem">
+        🌋 Gunung OFF
+      </button>
+      <button id="btn-banjir" onclick="toggleBanjir()" style="padding:4px 10px;border-radius:5px;border:1px solid #1e4a8a;background:#132a50;color:#7ec8ff;cursor:pointer;font-size:0.78rem">
+        🌊 Banjir OFF
+      </button>
+      <span id="radar-status">Memuat data radar...</span>
+    </div>
+    <div id="map"></div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;padding:8px 10px;background:#091628;border-radius:6px;border:1px solid #1e3a6e">
+      <span style="font-size:0.72rem;color:#a0bce0;margin-right:4px;align-self:center">Legenda Radar:</span>
+      <span style="font-size:0.7rem;padding:2px 8px;border-radius:4px;background:#b3e5fc;color:#000">🔵 Gerimis</span>
+      <span style="font-size:0.7rem;padding:2px 8px;border-radius:4px;background:#66bb6a;color:#000">🟢 Hujan Ringan</span>
+      <span style="font-size:0.7rem;padding:2px 8px;border-radius:4px;background:#ffee58;color:#000">🟡 Hujan Sedang</span>
+      <span style="font-size:0.7rem;padding:2px 8px;border-radius:4px;background:#ff7043;color:#fff">🟠 Hujan Lebat</span>
+      <span style="font-size:0.7rem;padding:2px 8px;border-radius:4px;background:#e53935;color:#fff">🔴 Sangat Lebat</span>
+      <span style="font-size:0.7rem;padding:2px 8px;border-radius:4px;background:#8e24aa;color:#fff">🟣 Ekstrem</span>
+      <span style="font-size:0.7rem;padding:2px 8px;border-radius:4px;background:#1e3a6e;color:#a0bce0;border:1px solid #2a4a7e">⬜ Cerah/Berawan</span>
+      <span style="font-size:0.7rem;padding:2px 8px;border-radius:4px;background:#555;color:#fff">⬛ Awan Tebal (IR)</span>
+      <span style="font-size:0.7rem;padding:2px 8px;border-radius:4px;background:#ddd;color:#000">⬜ Awan Tipis (IR)</span>
+    </div>
+    <div class="anim-bar">
+      <button onclick="togglePlay()" id="play-btn">▶ Play Animasi</button>
+      <input type="range" id="frame-slider" min="0" value="0" step="1" oninput="goToFrame(this.value)"/>
+      <span id="frame-label">—</span>
+    </div>
+    <p class="note">
+      Radar: <a href="https://www.rainviewer.com" target="_blank">RainViewer</a> (hujan aktif) |
+      Awan: <a href="https://www.windy.com" target="_blank">Windy/Satelit</a> (tutupan awan) |
+      Pilih overlay <b>Awan Satelit</b> untuk lihat awan meski tidak hujan.
+    </p>
+  </div>
+</div>
+
+<!-- RADAR INDONESIA -->
+<div id="panel-indonesia" class="panel">
+  <div class="section">
+    <h2>🌏 Radar Cuaca Real-Time — Seluruh Indonesia</h2>
+    <div class="map-controls">
+      <label>Warna Radar:</label>
+      <select id="color-select-id" onchange="showFrameIndonesia(currentFrameID)">
+        <option value="2">Biru–Merah</option>
+        <option value="3">Kuning–Merah</option>
+        <option value="4">Hijau–Merah</option>
+        <option value="6">Putih–Biru</option>
+        <option value="7">Hitam–Merah</option>
+      </select>
+      <label style="margin-left:8px">Opacity:</label>
+      <input type="range" id="opacity-id" min="30" max="100" value="70" style="width:80px;accent-color:#1a6fc8"
+        oninput="updateOpacityID(this.value)"/>
+      <span id="opacity-val" style="font-size:0.75rem;color:#7ec8ff;min-width:30px">70%</span>
+      <span id="radar-status-id" style="font-size:0.75rem;color:#5a8abf;margin-left:auto">Memuat...</span>
+    </div>
+    <div id="map-indonesia" style="height:560px;border-radius:8px;border:1px solid #1e3a6e"></div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;padding:8px 10px;background:#091628;border-radius:6px;border:1px solid #1e3a6e">
+      <span style="font-size:0.72rem;color:#a0bce0;margin-right:4px;align-self:center">Legenda:</span>
+      <span style="font-size:0.7rem;padding:2px 8px;border-radius:4px;background:#b3e5fc;color:#000">🔵 Gerimis</span>
+      <span style="font-size:0.7rem;padding:2px 8px;border-radius:4px;background:#66bb6a;color:#000">🟢 Hujan Ringan</span>
+      <span style="font-size:0.7rem;padding:2px 8px;border-radius:4px;background:#ffee58;color:#000">🟡 Hujan Sedang</span>
+      <span style="font-size:0.7rem;padding:2px 8px;border-radius:4px;background:#ff7043;color:#fff">🟠 Hujan Lebat</span>
+      <span style="font-size:0.7rem;padding:2px 8px;border-radius:4px;background:#e53935;color:#fff">🔴 Sangat Lebat</span>
+      <span style="font-size:0.7rem;padding:2px 8px;border-radius:4px;background:#8e24aa;color:#fff">🟣 Ekstrem</span>
+      <span style="font-size:0.7rem;padding:2px 8px;border-radius:4px;background:#1e3a6e;color:#a0bce0;border:1px solid #2a4a7e">⬜ Cerah/Berawan</span>
+    </div>
+    <div class="anim-bar">
+      <button onclick="togglePlayID()" id="play-btn-id">▶ Play Animasi</button>
+      <input type="range" id="frame-slider-id" min="0" value="0" step="1" oninput="goToFrameID(this.value)"/>
+      <span id="frame-label-id">—</span>
+    </div>
+    <p class="note" style="margin-top:8px">
+      Radar dari <a href="https://www.rainviewer.com" target="_blank">RainViewer</a> — cakupan seluruh Indonesia, update tiap 10 menit.
+      Klik kota untuk info. Scroll/pinch untuk zoom.
+    </p>
+  </div>
+</div>
+
+<!-- KOTA -->
+<div id="panel-kota" class="panel">
+  <div class="section">
+    <h2>🏙️ Prakiraan Cuaca Kota Jawa Timur</h2>
+    <div id="kota-grid" class="kota-grid">
+      <div class="loading">⏳ Memuat data cuaca...</div>
+    </div>
+    <p class="note">Data dari API BMKG via proxy server lokal.</p>
+  </div>
+</div>
+
+<!-- LINK -->
+<div id="panel-link" class="panel">
+  <div class="section">
+    <h2>🔗 Sumber Data Resmi</h2>
+    <div class="link-grid">
+      <a class="link-card" href="https://nowcasting.bmkg.go.id" target="_blank">
+        <div class="licon">⛈️</div><h3>Nowcasting BMKG</h3><p>Radar real-time seluruh Indonesia</p>
+      </a>
+      <a class="link-card" href="https://radar.bmkg.go.id" target="_blank">
+        <div class="licon">📡</div><h3>Radar BMKG</h3><p>Citra radar per stasiun</p>
+      </a>
+      <a class="link-card" href="https://cuaca.bmkg.go.id" target="_blank">
+        <div class="licon">🌤️</div><h3>Cuaca BMKG</h3><p>Prakiraan cuaca resmi BMKG</p>
+      </a>
+      <a class="link-card" href="https://www.bmkg.go.id/cuaca/citra-satelit.bmkg" target="_blank">
+        <div class="licon">🛰️</div><h3>Satelit BMKG</h3><p>Citra satelit Himawari terbaru</p>
+      </a>
+      <a class="link-card" href="https://www.rainviewer.com/map.html?loc=-7.5,112.5,8&layer=radar" target="_blank">
+        <div class="licon">🌧️</div><h3>RainViewer — Jatim</h3><p>Radar hujan global, zoom Jawa Timur</p>
+      </a>
+      <a class="link-card" href="https://www.windy.com/?-7.5,112.5,8" target="_blank">
+        <div class="licon">💨</div><h3>Windy — Jatim</h3><p>Angin, hujan, awan real-time</p>
+      </a>
+      <a class="link-card" href="https://sharaku.eorc.jaxa.jp/GSMaP/index.htm" target="_blank">
+        <div class="licon">🌏</div><h3>JAXA GSMaP</h3><p>Estimasi curah hujan real-time Asia</p>
+      </a>
+      <a class="link-card" href="https://api.bmkg.go.id/publik/prakiraan-cuaca?adm4=501397" target="_blank">
+        <div class="licon">🔌</div><h3>API BMKG (JSON)</h3><p>Endpoint prakiraan cuaca publik</p>
+      </a>
+    </div>
+  </div>
+</div>
+
+<div id="statusbar">
+  <span>🟢 Nowcasting Jatim — localhost:3000</span>
+  <span>Auto-refresh: <span id="countdown">300</span>s | Update: <span id="lastupdate">—</span></span>
+</div>
+
+<!-- MODAL DETAIL KEDIRI -->
+<div class="modal-overlay" id="modal-kediri" onclick="closeModal(event)">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>📍 Detail Cuaca Kecamatan — Kediri</h2>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button onclick="openKediriModal()" style="background:#1a4a8a;color:#7ec8ff;border:none;border-radius:5px;padding:4px 10px;cursor:pointer;font-size:0.75rem">↻ Muat Ulang</button>
+        <button class="modal-close" onclick="document.getElementById('modal-kediri').classList.remove('open')">✕</button>
+      </div>
+    </div>
+    <!-- Sub-tabs modal -->
+    <div style="display:flex;gap:4px;margin-bottom:12px">
+      <button onclick="switchModalTab('data',this)" id="mtab-data"
+        style="padding:5px 14px;border-radius:5px;border:1px solid #1e4a8a;background:#1a6fc8;color:#fff;cursor:pointer;font-size:0.78rem">
+        📊 Data Cuaca
+      </button>
+      <button onclick="switchModalTab('radar',this)" id="mtab-radar"
+        style="padding:5px 14px;border-radius:5px;border:1px solid #1e4a8a;background:#132a50;color:#7ec8ff;cursor:pointer;font-size:0.78rem">
+        📡 Radar Real-Time
+      </button>
+    </div>
+
+    <!-- Tab: Data Cuaca -->
+    <div id="mtab-content-data">
+      <div class="filter-bar">
+        <label>Wilayah:</label>
+        <select id="filter-wilayah" onchange="renderKecamatan()">
+          <option value="">Semua</option>
+          <option value="Kota Kediri">Kota Kediri</option>
+          <option value="Kab. Kediri">Kab. Kediri</option>
+          <option value="Ngadiluwih">📍 Ngadiluwih (per desa)</option>
+        </select>
+        <label>Kondisi:</label>
+        <select id="filter-kondisi" onchange="renderKecamatan()">
+          <option value="">Semua</option>
+          <option value="hujan">Hujan</option>
+          <option value="berawan">Berawan</option>
+          <option value="cerah">Cerah</option>
+        </select>
+        <span id="kec-summary">—</span>
+      </div>
+      <div id="kec-grid" class="kec-grid">
+        <div class="loading">⏳ Memuat data kecamatan...</div>
+      </div>
+      <p class="note" style="margin-top:10px">
+        ⚠️ Data model numerik <a href="https://open-meteo.com" target="_blank">Open-Meteo</a> — update tiap 1 jam, resolusi ~5km.
+        Untuk hujan real-time menit per menit, gunakan tab <b>📡 Radar Real-Time</b>.
+      </p>
+    </div>
+
+    <!-- Tab: Radar Real-Time -->
+    <div id="mtab-content-radar" style="display:none">
+      <div id="map-kediri" style="height:420px;border-radius:8px;border:1px solid #1e3a6e;margin-bottom:8px"></div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px;padding:8px 10px;background:#091628;border-radius:6px;border:1px solid #1e3a6e">
+        <span style="font-size:0.72rem;color:#a0bce0;margin-right:4px;align-self:center">Radar:</span>
+        <span style="font-size:0.7rem;padding:2px 8px;border-radius:4px;background:#b3e5fc;color:#000">🔵 Gerimis</span>
+        <span style="font-size:0.7rem;padding:2px 8px;border-radius:4px;background:#66bb6a;color:#000">🟢 Hujan Ringan</span>
+        <span style="font-size:0.7rem;padding:2px 8px;border-radius:4px;background:#ffee58;color:#000">🟡 Hujan Sedang</span>
+        <span style="font-size:0.7rem;padding:2px 8px;border-radius:4px;background:#ff7043;color:#fff">🟠 Hujan Lebat</span>
+        <span style="font-size:0.7rem;padding:2px 8px;border-radius:4px;background:#e53935;color:#fff">🔴 Sangat Lebat</span>
+        <span style="font-size:0.7rem;padding:2px 8px;border-radius:4px;background:#8e24aa;color:#fff">🟣 Ekstrem</span>
+        <span style="font-size:0.7rem;padding:2px 8px;border-radius:4px;background:#1e3a6e;color:#a0bce0;border:1px solid #2a4a7e">⬜ Cerah/Berawan</span>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;padding:6px 10px;background:#091628;border-radius:6px;border:1px solid #1e3a6e">
+        <span style="font-size:0.72rem;color:#a0bce0;margin-right:4px;align-self:center">Marker:</span>
+        <span style="font-size:0.7rem;display:flex;align-items:center;gap:4px">
+          <span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#e05050;border:2px solid #fff;box-shadow:0 0 5px #e05050;flex-shrink:0"></span> Lokasi Anda
+        </span>
+        <span style="font-size:0.7rem;display:flex;align-items:center;gap:4px">
+          <span style="display:inline-block;width:11px;height:11px;border-radius:50%;background:#f5c518;border:2px solid #fff;flex-shrink:0"></span> Kota Kediri
+        </span>
+        <span style="font-size:0.7rem;display:flex;align-items:center;gap:4px">
+          <span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#fff;border:2px solid #1a6fc8;flex-shrink:0"></span> Kab. Kediri
+        </span>
+        <span style="font-size:0.7rem;display:flex;align-items:center;gap:4px">
+          <span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#1a6fc8;border:2px solid #fff;flex-shrink:0"></span> Desa Ngadiluwih
+        </span>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;background:#091628;border-radius:6px;padding:8px 12px;margin-bottom:8px">
+        <button onclick="togglePlayKediri()" id="play-btn-kediri"
+          style="background:#1a4a8a;color:#7ec8ff;border:none;border-radius:4px;padding:4px 12px;cursor:pointer;font-size:0.8rem">
+          ▶ Play
+        </button>
+        <input type="range" id="frame-slider-kediri" min="0" value="0" step="1"
+          oninput="goToFrameKediri(this.value)"
+          style="flex:1;accent-color:#1a6fc8"/>
+        <span id="frame-label-kediri" style="font-size:0.75rem;color:#5a8abf;min-width:140px;text-align:right">—</span>
+      </div>
+      <p class="note">
+        📡 Radar <a href="https://www.rainviewer.com" target="_blank">RainViewer</a> — seluruh wilayah Kota &amp; Kab. Kediri.
+        Klik marker untuk nama lokasi. Play untuk animasi pergerakan hujan 2 jam terakhir.
+      </p>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL GENERIK: Tulungagung & Blitar -->
+<div class="modal-overlay" id="modal-detail" onclick="closeModalDetail(event)">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="modal-detail-title">📍 Detail Cuaca Kecamatan</h2>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button onclick="reloadDetailModal()" style="background:#1a4a8a;color:#7ec8ff;border:none;border-radius:5px;padding:4px 10px;cursor:pointer;font-size:0.75rem">↻ Muat Ulang</button>
+        <button class="modal-close" onclick="document.getElementById('modal-detail').classList.remove('open')">✕</button>
+      </div>
+    </div>
+    <div class="filter-bar">
+      <label>Wilayah:</label>
+      <select id="filter-detail-wilayah" onchange="renderDetailKec()">
+        <option value="">Semua</option>
+      </select>
+      <label>Kondisi:</label>
+      <select id="filter-detail-kondisi" onchange="renderDetailKec()">
+        <option value="">Semua</option>
+        <option value="hujan">Hujan</option>
+        <option value="berawan">Berawan</option>
+        <option value="cerah">Cerah</option>
+      </select>
+      <span id="detail-summary">—</span>
+    </div>
+    <div id="detail-kec-grid" class="kec-grid">
+      <div class="loading">⏳ Memuat...</div>
+    </div>
+    <p class="note" style="margin-top:10px">
+      Data: <a href="https://open-meteo.com" target="_blank">Open-Meteo</a> per koordinat kecamatan.
+    </p>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// CLOCK
+function updateClock(){
+  const n=new Date();
+  document.getElementById('clock').innerHTML=
+    `<div style="font-size:.72rem">${n.toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</div>
+     <div style="font-size:1rem;font-weight:700">${n.toLocaleTimeString('id-ID')} WIB</div>`;
+}
+setInterval(updateClock,1000); updateClock();
+
+// TABS
+function showTab(name,el){
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('panel-'+name).classList.add('active');
+  if(el) el.classList.add('active');
+  if(name==='indonesia') initMapIndonesia();
+}
+
+// MAP
+const map=L.map('map',{maxZoom:18}).setView([-7.0, 110.0], 7);
+
+// Base layers
+const baseLayers = {
+  osm: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+    attribution:'© OpenStreetMap', maxZoom:18, opacity:0.7
+  }),
+  satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{
+    attribution:'© Esri', maxZoom:18
+  }),
+  dark: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{
+    attribution:'© CartoDB', maxZoom:18
+  })
+};
+baseLayers.osm.addTo(map);
+let currentBase = baseLayers.osm;
+
+// Overlay satelit awan (Windy IR)
+let satelliteIRLayer = null;
+function getSatelliteIRLayer(){
+  return L.tileLayer(
+    'https://tile.openweathermap.org/map/clouds_new/{z}/{x}/{y}.png?appid=demo',
+    {opacity:0.6, maxZoom:18, attribution:'OpenWeatherMap'}
+  );
+}
+
+// Windy satellite tile (gratis, no key)
+function getWindySatLayer(){
+  return L.tileLayer(
+    'https://tiles.windy.com/tiles/v10.0/satellite/{z}/{x}/{y}.jpg',
+    {opacity:0.7, maxNativeZoom:7, maxZoom:18, attribution:'© Windy'}
+  );
+}
+
+function changeBaseLayer(){
+  const val = document.getElementById('layer-select').value;
+  map.removeLayer(currentBase);
+  currentBase = baseLayers[val];
+  currentBase.addTo(map);
+  currentBase.bringToBack();
+}
+
+function changeOverlay(){
+  const val = document.getElementById('overlay-select').value;
+  // Hapus satellite layer kalau ada
+  if(satelliteIRLayer){ map.removeLayer(satelliteIRLayer); satelliteIRLayer=null; }
+  if(radarLayer){ map.removeLayer(radarLayer); radarLayer=null; }
+
+  if(val==='satellite_ir'){
+    satelliteIRLayer = getWindySatLayer();
+    satelliteIRLayer.addTo(map);
+  } else if(val==='both'){
+    satelliteIRLayer = getWindySatLayer();
+    satelliteIRLayer.addTo(map);
+    showFrame(currentFrame); // tambah radar di atas
+  } else {
+    showFrame(currentFrame); // radar saja
+  }
+}
+
+// Marker kota se-Jawa
+[
+  {nama:'Surabaya',   lat:-7.2575,  lon:112.7521},
+  {nama:'Malang',     lat:-7.9797,  lon:112.6304},
+  {nama:'Kediri',     lat:-7.8166,  lon:112.0114},
+  {nama:'Jember',     lat:-8.1845,  lon:113.6679},
+  {nama:'Banyuwangi', lat:-8.2192,  lon:114.3691},
+  {nama:'Madiun',     lat:-7.6298,  lon:111.5239},
+  {nama:'Sidoarjo',   lat:-7.4458,  lon:112.7183},
+  {nama:'Mojokerto',  lat:-7.4704,  lon:112.4338},
+  {nama:'Pasuruan',   lat:-7.6447,  lon:112.9075},
+  {nama:'Probolinggo',lat:-7.7543,  lon:113.2159},
+  {nama:'Semarang',   lat:-6.9932,  lon:110.4203},
+  {nama:'Solo',       lat:-7.5755,  lon:110.8243},
+  {nama:'Yogyakarta', lat:-7.7956,  lon:110.3695},
+  {nama:'Magelang',   lat:-7.4797,  lon:110.2177},
+  {nama:'Purwokerto', lat:-7.4242,  lon:109.2358},
+  {nama:'Tegal',      lat:-6.8694,  lon:109.1402},
+  {nama:'Pekalongan', lat:-6.8886,  lon:109.6753},
+  {nama:'Kudus',      lat:-6.8042,  lon:110.8412},
+  {nama:'Jakarta',    lat:-6.2088,  lon:106.8456},
+  {nama:'Bogor',      lat:-6.5971,  lon:106.8060},
+  {nama:'Bandung',    lat:-6.9175,  lon:107.6191},
+  {nama:'Bekasi',     lat:-6.2383,  lon:106.9756},
+  {nama:'Depok',      lat:-6.4025,  lon:106.7942},
+  {nama:'Tangerang',  lat:-6.1781,  lon:106.6297},
+  {nama:'Cirebon',    lat:-6.7063,  lon:108.5570},
+  {nama:'Tasikmalaya',lat:-7.3274,  lon:108.2207},
+  {nama:'Sukabumi',   lat:-6.9277,  lon:106.9300},
+  {nama:'Serang',     lat:-6.1201,  lon:106.1503},
+].forEach(k=>{
+  L.marker([k.lat,k.lon]).addTo(map).bindPopup(`<b>${k.nama}</b>`);
+});
+
+// ===== BENCANA: GEMPA =====
+let gempaMarkers = [], gempaActive = false;
+
+async function toggleGempa(){
+  const btn = document.getElementById('btn-gempa');
+  if(gempaActive){
+    gempaMarkers.forEach(m=>map.removeLayer(m));
+    gempaMarkers = [];
+    gempaActive = false;
+    btn.style.background = '#132a50'; btn.style.color = '#7ec8ff';
+    btn.textContent = '🔴 Gempa OFF';
+    return;
+  }
+  btn.textContent = '⏳ Memuat...';
+  try{
+    const res  = await fetch('/api/gempa');
+    const data = await res.json();
+    const list = data.terkini || [];
+
+    // Tambah gempa terbaru (autogempa) dengan ikon khusus
+    const auto = data.terbaru;
+    if(auto){
+      const [lat,lon] = auto.Coordinates.split(',').map(Number);
+      const mag = parseFloat(auto.Magnitude);
+      addGempaMarker(lat, lon, mag, auto, true);
+    }
+
+    list.forEach(g=>{
+      const [lat,lon] = g.Coordinates.split(',').map(Number);
+      const mag = parseFloat(g.Magnitude);
+      addGempaMarker(lat, lon, mag, g, false);
+    });
+
+    gempaActive = true;
+    btn.style.background = '#e53935'; btn.style.color = '#fff';
+    btn.textContent = `🔴 Gempa ON (${list.length+1})`;
+  }catch(e){
+    btn.textContent = '🔴 Gempa ERR';
+  }
+}
+
+function addGempaMarker(lat, lon, mag, data, isTerbaru){
+  const size   = Math.max(10, mag * 5);
+  const warna  = mag >= 6 ? '#e53935' : mag >= 5 ? '#ff7043' : mag >= 4 ? '#ffee58' : '#b3e5fc';
+  const border = isTerbaru ? '3px solid #fff' : '2px solid rgba(255,255,255,0.6)';
+  const shadow = isTerbaru ? `0 0 12px ${warna}` : `0 0 4px ${warna}`;
+  const icon = L.divIcon({
+    html: `<div style="background:${warna};width:${size}px;height:${size}px;border-radius:50%;
+           border:${border};box-shadow:${shadow};opacity:0.85"></div>`,
+    iconSize:[size,size], iconAnchor:[size/2,size/2], className:''
+  });
+  const label = isTerbaru ? '🔴 GEMPA TERBARU\n' : '';
+  const m = L.marker([lat,lon],{icon}).addTo(map).bindPopup(
+    `<b>${label}M${data.Magnitude} — ${data.Wilayah}</b><br>
+     📅 ${data.Tanggal} ${data.Jam}<br>
+     📏 Kedalaman: ${data.Kedalaman}<br>
+     ⚠️ ${data.Potensi}`
+  );
+  gempaMarkers.push(m);
+}
+
+// ===== BENCANA: GUNUNG BERAPI JAWA =====
+const GUNUNG_JAWA = [
+  {nama:'Merapi',      lat:-7.5407,  lon:110.4457, status:'SIAGA',   level:3},
+  {nama:'Semeru',      lat:-8.1080,  lon:112.9220, status:'SIAGA',   level:3},
+  {nama:'Bromo',       lat:-7.9425,  lon:112.9530, status:'WASPADA', level:2},
+  {nama:'Ijen',        lat:-8.0580,  lon:114.2420, status:'WASPADA', level:2},
+  {nama:'Kelud',       lat:-7.9300,  lon:112.3080, status:'NORMAL',  level:1},
+  {nama:'Arjuno',      lat:-7.7290,  lon:112.5960, status:'NORMAL',  level:1},
+  {nama:'Lawu',        lat:-7.6250,  lon:111.1920, status:'NORMAL',  level:1},
+  {nama:'Merbabu',     lat:-7.4550,  lon:110.4330, status:'NORMAL',  level:1},
+  {nama:'Sindoro',     lat:-7.3000,  lon:109.9920, status:'NORMAL',  level:1},
+  {nama:'Sumbing',     lat:-7.3840,  lon:110.0580, status:'NORMAL',  level:1},
+  {nama:'Slamet',      lat:-7.2430,  lon:109.2080, status:'NORMAL',  level:1},
+  {nama:'Dieng',       lat:-7.2000,  lon:109.9170, status:'WASPADA', level:2},
+  {nama:'Raung',       lat:-8.1250,  lon:114.0440, status:'NORMAL',  level:1},
+  {nama:'Lamongan',    lat:-8.0000,  lon:113.3420, status:'NORMAL',  level:1},
+];
+
+let gunungMarkers = [], gunungActive = false;
+
+function toggleGunung(){
+  const btn = document.getElementById('btn-gunung');
+  if(gunungActive){
+    gunungMarkers.forEach(m=>map.removeLayer(m));
+    gunungMarkers = [];
+    gunungActive = false;
+    btn.style.background = '#132a50'; btn.style.color = '#7ec8ff';
+    btn.textContent = '🌋 Gunung OFF';
+    return;
+  }
+  GUNUNG_JAWA.forEach(g=>{
+    const warna = g.level===4?'#e53935': g.level===3?'#ff7043': g.level===2?'#ffee58':'#66bb6a';
+    const icon = L.divIcon({
+      html:`<div style="width:0;height:0;border-left:9px solid transparent;border-right:9px solid transparent;
+            border-bottom:16px solid ${warna};filter:drop-shadow(0 0 4px ${warna})"></div>`,
+      iconSize:[18,16], iconAnchor:[9,16], className:''
+    });
+    const statusLabel = {1:'🟢 NORMAL',2:'🟡 WASPADA',3:'🟠 SIAGA',4:'🔴 AWAS'};
+    const m = L.marker([g.lat,g.lon],{icon}).addTo(map).bindPopup(
+      `<b>🌋 ${g.nama}</b><br>${statusLabel[g.level]}<br>
+       <small>Status diperbarui manual — cek <a href="https://magma.esdm.go.id" target="_blank">MAGMA Indonesia</a></small>`
+    );
+    gunungMarkers.push(m);
+  });
+  gunungActive = true;
+  btn.style.background = '#ff7043'; btn.style.color = '#fff';
+  btn.textContent = `🌋 Gunung ON (${GUNUNG_JAWA.length})`;
+}
+
+// ===== BENCANA: BANJIR =====
+// Sumber: kombinasi data cuaca real-time (hujan lebat = potensi banjir)
+// + titik rawan banjir historis Jawa dari BNPB/PVMBG
+const RAWAN_BANJIR_JAWA = [
+  // Jawa Timur
+  {nama:'Bengawan Solo — Bojonegoro',  lat:-7.1500, lon:111.8800, level:'tinggi'},
+  {nama:'Bengawan Solo — Lamongan',    lat:-7.1200, lon:112.4200, level:'tinggi'},
+  {nama:'Kali Brantas — Mojokerto',    lat:-7.4704, lon:112.4338, level:'tinggi'},
+  {nama:'Kali Brantas — Kediri',       lat:-7.8166, lon:112.0114, level:'sedang'},
+  {nama:'Kali Porong — Sidoarjo',      lat:-7.5000, lon:112.7500, level:'tinggi'},
+  {nama:'Kali Lamong — Gresik',        lat:-7.1600, lon:112.6500, level:'sedang'},
+  {nama:'Kali Madiun — Madiun',        lat:-7.6298, lon:111.5239, level:'sedang'},
+  {nama:'Kali Welang — Pasuruan',      lat:-7.6447, lon:112.9075, level:'sedang'},
+  {nama:'Kali Baru — Banyuwangi',      lat:-8.2192, lon:114.3691, level:'sedang'},
+  {nama:'Kali Bedadung — Jember',      lat:-8.1845, lon:113.6679, level:'sedang'},
+  // Jawa Tengah
+  {nama:'Bengawan Solo — Solo',        lat:-7.5755, lon:110.8243, level:'tinggi'},
+  {nama:'Kali Serayu — Banjarnegara',  lat:-7.3700, lon:109.6900, level:'sedang'},
+  {nama:'Kali Pemali — Brebes',        lat:-6.8700, lon:109.0400, level:'tinggi'},
+  {nama:'Kali Comal — Pemalang',       lat:-6.8900, lon:109.3800, level:'sedang'},
+  {nama:'Kali Garang — Semarang',      lat:-6.9932, lon:110.4203, level:'sedang'},
+  {nama:'Kali Lusi — Grobogan',        lat:-7.0100, lon:110.9200, level:'sedang'},
+  // Jawa Barat
+  {nama:'Citarum — Bandung',           lat:-6.9175, lon:107.6191, level:'tinggi'},
+  {nama:'Ciliwung — Jakarta',          lat:-6.2088, lon:106.8456, level:'tinggi'},
+  {nama:'Cisadane — Tangerang',        lat:-6.1781, lon:106.6297, level:'tinggi'},
+  {nama:'Cimanuk — Indramayu',         lat:-6.3300, lon:108.3200, level:'sedang'},
+  {nama:'Citanduy — Tasikmalaya',      lat:-7.3274, lon:108.2207, level:'sedang'},
+];
+
+let banjirMarkers = [], banjirActive = false;
+
+async function toggleBanjir(){
+  const btn = document.getElementById('btn-banjir');
+  if(banjirActive){
+    banjirMarkers.forEach(m=>map.removeLayer(m));
+    banjirMarkers = [];
+    banjirActive = false;
+    btn.style.background = '#132a50'; btn.style.color = '#7ec8ff';
+    btn.textContent = '🌊 Banjir OFF';
+    return;
+  }
+
+  btn.textContent = '⏳ Memuat...';
+
+  // Cek cuaca real-time — kota dengan hujan lebat = potensi banjir aktif
+  let kotaHujan = new Set();
+  try{
+    const res  = await fetch('/api/jatim');
+    const data = await res.json();
+    data.forEach(k=>{
+      if(k.data && k.data.kode_cuaca >= 63) kotaHujan.add(k.nama);
+    });
+  }catch(e){}
+
+  RAWAN_BANJIR_JAWA.forEach(b=>{
+    // Cek apakah ada hujan lebat di sekitar titik ini
+    const aktif = [...kotaHujan].some(kota=>{
+      // Cek nama kota ada di nama lokasi banjir
+      return b.nama.toLowerCase().includes(kota.toLowerCase()) ||
+             kota.toLowerCase().includes(b.nama.split('—')[1]?.trim().toLowerCase()||'');
+    });
+
+    const warna = aktif ? '#1565c0' : (b.level==='tinggi' ? '#42a5f5' : '#90caf9');
+    const size  = aktif ? 18 : (b.level==='tinggi' ? 14 : 11);
+    const pulse = aktif ? `box-shadow:0 0 10px #1565c0,0 0 20px #42a5f5;` : '';
+    const icon  = L.divIcon({
+      html:`<div style="background:${warna};width:${size}px;height:${size}px;
+            border-radius:3px;border:2px solid #fff;${pulse}opacity:0.85;
+            transform:rotate(45deg)"></div>`,
+      iconSize:[size,size], iconAnchor:[size/2,size/2], className:''
+    });
+    const statusTeks = aktif
+      ? '🔵 POTENSI BANJIR AKTIF (hujan lebat terdeteksi)'
+      : (b.level==='tinggi' ? '⚠️ Rawan Banjir Tinggi' : '⚠️ Rawan Banjir Sedang');
+    const m = L.marker([b.lat,b.lon],{icon}).addTo(map).bindPopup(
+      `<b>🌊 ${b.nama}</b><br>${statusTeks}<br>
+       <small>Sumber: Data historis BNPB + cuaca real-time Open-Meteo<br>
+       Cek live: <a href="https://inarisk.bnpb.go.id" target="_blank">inaRISK BNPB</a></small>`
+    );
+    banjirMarkers.push(m);
+  });
+
+  banjirActive = true;
+  btn.style.background = '#1565c0'; btn.style.color = '#fff';
+  btn.textContent = `🌊 Banjir ON (${RAWAN_BANJIR_JAWA.length})`;
+}
+
+// RADAR RAINVIEWER
+let radarFrames=[], currentFrame=0, radarLayer=null, playing=false, playTimer=null;
+
+async function loadRainViewer(){
+  const status=document.getElementById('radar-status');
+  status.textContent='Memuat data radar...';
+  try{
+    // Pakai proxy server lokal agar tidak ada CORS issue
+    const res=await fetch('/api/radar');
+    const data=await res.json();
+    if(data.error) throw new Error(data.error);
+    radarFrames=data.radar.past;
+    const slider=document.getElementById('frame-slider');
+    slider.max=radarFrames.length-1;
+    currentFrame=radarFrames.length-1;
+    showFrame(currentFrame);
+    status.textContent=`✅ ${radarFrames.length} frame tersedia`;
+  }catch(e){
+    status.textContent='⚠️ Gagal: '+e.message;
+  }
+}
+
+function showFrame(idx){
+  if(!radarFrames.length) return;
+  if(radarLayer) map.removeLayer(radarLayer);
+  const f=radarFrames[idx];
+  const color=document.getElementById('color-select').value;
+  radarLayer=L.tileLayer(
+    `https://tilecache.rainviewer.com${f.path}/256/{z}/{x}/{y}/${color}/1_1.png`,
+    {opacity:0.7,maxNativeZoom:7,maxZoom:18,attribution:'RainViewer'}
+  ).addTo(map);
+  const t=new Date(f.time*1000);
+  document.getElementById('frame-label').textContent=
+    t.toLocaleString('id-ID',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})+' WIB';
+  document.getElementById('frame-slider').value=idx;
+  currentFrame=parseInt(idx);
+}
+
+function goToFrame(val){ showFrame(parseInt(val)); }
+
+function togglePlay(){
+  playing=!playing;
+  document.getElementById('play-btn').textContent=playing?'⏸ Pause':'▶ Play Animasi';
+  if(playing){
+    playTimer=setInterval(()=>{
+      currentFrame=(currentFrame+1)%radarFrames.length;
+      showFrame(currentFrame);
+    },600);
+  }else{
+    clearInterval(playTimer);
+  }
+}
+
+// RADAR INDONESIA
+let mapID=null, radarLayerID=null, currentFrameID=0, playingID=false, playTimerID=null;
+
+function initMapIndonesia(){
+  if(mapID){ mapID.invalidateSize(); return; }
+  mapID = L.map('map-indonesia').setView([-2.5, 118], 5);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+    attribution:'© OpenStreetMap', maxZoom:18, opacity:0.6
+  }).addTo(mapID);
+
+  // Marker kota besar Indonesia
+  const kota = [
+    {n:'Jakarta',    lat:-6.2088,  lon:106.8456},
+    {n:'Surabaya',   lat:-7.2575,  lon:112.7521},
+    {n:'Bandung',    lat:-6.9175,  lon:107.6191},
+    {n:'Medan',      lat:3.5952,   lon:98.6722},
+    {n:'Semarang',   lat:-6.9932,  lon:110.4203},
+    {n:'Makassar',   lat:-5.1477,  lon:119.4327},
+    {n:'Palembang',  lat:-2.9761,  lon:104.7754},
+    {n:'Denpasar',   lat:-8.6705,  lon:115.2126},
+    {n:'Yogyakarta', lat:-7.7956,  lon:110.3695},
+    {n:'Malang',     lat:-7.9797,  lon:112.6304},
+    {n:'Manado',     lat:1.4748,   lon:124.8421},
+    {n:'Pontianak',  lat:-0.0263,  lon:109.3425},
+    {n:'Balikpapan', lat:-1.2675,  lon:116.8289},
+    {n:'Jayapura',   lat:-2.5337,  lon:140.7181},
+    {n:'Kupang',     lat:-10.1772, lon:123.6070},
+    {n:'Pekanbaru',  lat:0.5071,   lon:101.4478},
+    {n:'Banjarmasin',lat:-3.3194,  lon:114.5908},
+    {n:'Ambon',      lat:-3.6954,  lon:128.1814},
+    {n:'Mataram',    lat:-8.5833,  lon:116.1167},
+    {n:'Kediri',     lat:-7.8166,  lon:112.0114},
+  ];
+  kota.forEach(k=>{
+    const icon = L.divIcon({
+      html:`<div style="background:#f5c518;width:8px;height:8px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 4px #f5c518"></div>`,
+      iconSize:[8,8], iconAnchor:[4,4], className:''
+    });
+    L.marker([k.lat,k.lon],{icon}).addTo(mapID).bindPopup(`<b>${k.n}</b>`);
+  });
+
+  if(radarFrames.length){
+    document.getElementById('frame-slider-id').max   = radarFrames.length-1;
+    document.getElementById('frame-slider-id').value = radarFrames.length-1;
+    currentFrameID = radarFrames.length-1;
+    showFrameIndonesia(currentFrameID);
+    document.getElementById('radar-status-id').textContent = `✅ ${radarFrames.length} frame`;
+  }
+}
+
+function showFrameIndonesia(idx){
+  if(!radarFrames.length||!mapID) return;
+  if(radarLayerID) mapID.removeLayer(radarLayerID);
+  const f = radarFrames[idx];
+  const color = document.getElementById('color-select-id').value;
+  const opacity = parseInt(document.getElementById('opacity-id').value)/100;
+  radarLayerID = L.tileLayer(
+    `https://tilecache.rainviewer.com${f.path}/256/{z}/{x}/{y}/${color}/1_1.png`,
+    {opacity, maxNativeZoom:7, maxZoom:18, attribution:'RainViewer'}
+  ).addTo(mapID);
+  const t = new Date(f.time*1000);
+  document.getElementById('frame-label-id').textContent =
+    t.toLocaleString('id-ID',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})+' WIB';
+  document.getElementById('frame-slider-id').value = idx;
+  currentFrameID = parseInt(idx);
+}
+
+function goToFrameID(val){ showFrameIndonesia(parseInt(val)); }
+
+function updateOpacityID(val){
+  document.getElementById('opacity-val').textContent = val+'%';
+  if(radarLayerID) radarLayerID.setOpacity(parseInt(val)/100);
+}
+
+function togglePlayID(){
+  playingID = !playingID;
+  document.getElementById('play-btn-id').textContent = playingID ? '⏸ Pause' : '▶ Play Animasi';
+  if(playingID){
+    playTimerID = setInterval(()=>{
+      currentFrameID = (currentFrameID+1) % radarFrames.length;
+      showFrameIndonesia(currentFrameID);
+    }, 600);
+  } else {
+    clearInterval(playTimerID);
+  }
+}
+
+// CUACA KOTA — WMO weather code (Open-Meteo)
+function wmoInfo(code){
+  if(code===0)  return {icon:'☀️', desc:'Cerah'};
+  if(code<=2)   return {icon:'🌤️', desc:'Cerah Berawan'};
+  if(code===3)  return {icon:'☁️', desc:'Berawan'};
+  if(code<=49)  return {icon:'🌫️', desc:'Kabut/Asap'};
+  if(code<=59)  return {icon:'🌦️', desc:'Gerimis'};
+  if(code<=69)  return {icon:'🌧️', desc:'Hujan'};
+  if(code<=79)  return {icon:'🌨️', desc:'Salju/Es'};
+  if(code<=82)  return {icon:'🌦️', desc:'Hujan Lokal'};
+  if(code<=84)  return {icon:'🌨️', desc:'Hujan Es'};
+  if(code<=99)  return {icon:'⛈️', desc:'Hujan Petir'};
+  return {icon:'🌡️', desc:'Tidak diketahui'};
+}
+
+function badge(code){
+  if(code>=51&&code<=99) return '<span class="badge hujan">🌧 Hujan</span>';
+  if(code<=2)            return '<span class="badge cerah">☀ Cerah</span>';
+  return '<span class="badge berawan">⛅ Berawan</span>';
+}
+
+function arahAnginTeks(deg){
+  const dirs=['U','TL','T','TG','S','BD','B','BL'];
+  return dirs[Math.round(deg/45)%8];
+}
+
+async function refreshKota(){
+  const grid=document.getElementById('kota-grid');
+  grid.innerHTML='<div class="loading">⏳ Memuat data cuaca kota...</div>';
+  try{
+    const res=await fetch('/api/jatim');
+    const kota=await res.json();
+    grid.innerHTML='';
+    kota.forEach(k=>{
+      const card=document.createElement('div');
+      card.className='kota-card';
+      if(!k.data||k.error){
+        card.innerHTML=`<h3>${k.nama}</h3><div class="kota-icon">❓</div>
+          <div class="kota-desc" style="color:#e05050">Gagal memuat</div>
+          <div class="kota-detail" style="color:#888">${k.error||''}</div>`;
+      }else{
+        const d=k.data;
+        const {icon,desc}=wmoInfo(d.kode_cuaca);
+        const isKediri       = k.nama === 'Kediri';
+        const isTulungagung  = k.nama === 'Tulungagung';
+        const isBlitar       = k.nama === 'Blitar';
+        card.innerHTML=`
+          <h3>${k.nama}</h3>
+          <div class="kota-icon">${icon}</div>
+          <div class="kota-desc">${desc}</div>
+          <div class="kota-detail">
+            🌡️ Suhu: <span>${d.suhu}°C</span><br>
+            💧 Kelembaban: <span>${d.kelembaban}%</span><br>
+            💨 Angin: <span>${d.angin} km/h ${arahAnginTeks(d.arah_angin)}</span>
+          </div>${badge(d.kode_cuaca)}`;
+        if(isKediri){
+          card.classList.add('clickable');
+          card.addEventListener('click', openKediriModal);
+        }
+        if(isTulungagung){
+          card.classList.add('clickable');
+          card.addEventListener('click', ()=>openDetailModal('tulungagung','Tulungagung'));
+        }
+        if(isBlitar){
+          card.classList.add('clickable');
+          card.addEventListener('click', ()=>openDetailModal('blitar','Blitar'));
+        }
+      }
+      grid.appendChild(card);
+    });
+  }catch(e){
+    document.getElementById('kota-grid').innerHTML=
+      `<div class="loading" style="color:#e05050">❌ ${e.message}</div>`;
+  }
+}
+
+// MODAL KEDIRI
+let kecData = [];
+let mapKediri = null, radarLayerKediri = null;
+let playingKediri = false, playTimerKediri = null;
+
+function switchModalTab(tab, el){
+  document.getElementById('mtab-content-data').style.display  = tab==='data'  ? 'block' : 'none';
+  document.getElementById('mtab-content-radar').style.display = tab==='radar' ? 'block' : 'none';
+  document.querySelectorAll('[id^="mtab-"]').forEach(b=>{
+    b.style.background = '#132a50'; b.style.color = '#7ec8ff';
+  });
+  el.style.background = '#1a6fc8'; el.style.color = '#fff';
+  if(tab==='radar'){
+    initMapKediri();
+    // Paksa Leaflet hitung ulang ukuran setelah elemen visible
+    setTimeout(()=>{ if(mapKediri) mapKediri.invalidateSize(); }, 100);
+  }
+}
+
+function initMapKediri(){
+  if(mapKediri){
+    setTimeout(()=>mapKediri.invalidateSize(), 100);
+    return;
+  }
+  mapKediri = L.map('map-kediri').setView([-7.85, 112.05], 11);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+    attribution:'© OpenStreetMap', maxZoom:18, opacity:0.7
+  }).addTo(mapKediri);
+
+  renderMarkersKediri();
+
+  if(radarFrames.length){
+    showFrameKediri(radarFrames.length-1);
+    document.getElementById('frame-slider-kediri').max   = radarFrames.length-1;
+    document.getElementById('frame-slider-kediri').value = radarFrames.length-1;
+  }
+}
+
+function renderMarkersKediri(){
+  const titik = [
+    // Kota Kediri
+    {nama:'Mojoroto',          ket:'Kota Kediri', lat:-7.8050, lon:111.9800},
+    {nama:'Kota Kediri',       ket:'Kota Kediri', lat:-7.8166, lon:112.0114},
+    {nama:'Pesantren',         ket:'Kota Kediri', lat:-7.8300, lon:112.0300},
+    // Kab. Kediri
+    {nama:'Gampengrejo',       ket:'Kab. Kediri', lat:-7.7800, lon:112.0000},
+    {nama:'Grogol',            ket:'Kab. Kediri', lat:-7.7600, lon:112.0500},
+    {nama:'Ngasem',            ket:'Kab. Kediri', lat:-7.8500, lon:112.0700},
+    {nama:'Banyakan',          ket:'Kab. Kediri', lat:-7.9200, lon:111.9500},
+    {nama:'Semen',             ket:'Kab. Kediri', lat:-7.9500, lon:111.9800},
+    {nama:'Mojo',              ket:'Kab. Kediri', lat:-7.9800, lon:111.9200},
+    {nama:'Kras',              ket:'Kab. Kediri', lat:-7.9300, lon:112.0800},
+    {nama:'Kandat',            ket:'Kab. Kediri', lat:-7.9600, lon:112.1000},
+    {nama:'Wates',             ket:'Kab. Kediri', lat:-7.9900, lon:112.0500},
+    {nama:'Ngancar',           ket:'Kab. Kediri', lat:-7.9700, lon:112.2000},
+    {nama:'Plosoklaten',       ket:'Kab. Kediri', lat:-7.9100, lon:112.1800},
+    {nama:'Gurah',             ket:'Kab. Kediri', lat:-7.8700, lon:112.1500},
+    {nama:'Puncu',             ket:'Kab. Kediri', lat:-7.9400, lon:112.2500},
+    {nama:'Kepung',            ket:'Kab. Kediri', lat:-7.9000, lon:112.2200},
+    {nama:'Kandangan',         ket:'Kab. Kediri', lat:-7.8400, lon:112.1800},
+    {nama:'Pare',              ket:'Kab. Kediri', lat:-7.7600, lon:112.1900},
+    {nama:'Badas',             ket:'Kab. Kediri', lat:-7.7400, lon:112.1600},
+    {nama:'Papar',             ket:'Kab. Kediri', lat:-7.7200, lon:112.1200},
+    {nama:'Purwoasri',         ket:'Kab. Kediri', lat:-7.6900, lon:112.1500},
+    {nama:'Pagu',              ket:'Kab. Kediri', lat:-7.7500, lon:112.1000},
+    {nama:'Plemahan',          ket:'Kab. Kediri', lat:-7.7100, lon:112.0800},
+    {nama:'Kunjang',           ket:'Kab. Kediri', lat:-7.6800, lon:112.0600},
+    {nama:'Ngadiluwih',        ket:'Kab. Kediri', lat:-7.8720, lon:112.0050},
+    {nama:'Tarokan',           ket:'Kab. Kediri', lat:-7.8600, lon:111.9600},
+    {nama:'Ringinrejo',        ket:'Kab. Kediri', lat:-7.8000, lon:111.9200},
+    {nama:'Kayen Kidul',       ket:'Kab. Kediri', lat:-7.7300, lon:112.0300},
+    // Desa Ngadiluwih
+    {nama:'Ds. Banjarejo',     ket:'Ngadiluwih ← Lokasi Anda', lat:-7.8604, lon:112.0109, mine:true},
+    {nama:'Ds. Purwokerto',    ket:'Ngadiluwih', lat:-7.8650, lon:111.9980},
+    {nama:'Ds. Branggahan',    ket:'Ngadiluwih', lat:-7.8780, lon:112.0180},
+    {nama:'Ds. Rembang',       ket:'Ngadiluwih', lat:-7.8830, lon:112.0080},
+    {nama:'Ds. Sumberejo',     ket:'Ngadiluwih', lat:-7.8550, lon:112.0200},
+    {nama:'Ds. Mangunrejo',    ket:'Ngadiluwih', lat:-7.8680, lon:112.0250},
+    {nama:'Ds. Tiru Kidul',    ket:'Ngadiluwih', lat:-7.8500, lon:112.0050},
+    {nama:'Ds. Tiru Lor',      ket:'Ngadiluwih', lat:-7.8450, lon:112.0000},
+    {nama:'Ds. Bedug',         ket:'Ngadiluwih', lat:-7.8750, lon:111.9950},
+    {nama:'Ds. Banyuanyar',    ket:'Ngadiluwih', lat:-7.8900, lon:112.0100},
+    {nama:'Ds. Wonorejo',      ket:'Ngadiluwih', lat:-7.8820, lon:112.0300},
+  ];
+
+  // Buat lookup cuaca dari kecData (sudah di-fetch sebelumnya)
+  const cuacaMap = {};
+  if(kecData && kecData.length){
+    kecData.forEach(k => { cuacaMap[k.nama] = k.data?.kode_cuaca ?? -1; });
+  }
+
+  function warnaDariKode(kode){
+    if(kode < 0)   return null; // tidak ada data
+    if(kode >= 95) return '#8e24aa'; // petir ekstrem
+    if(kode >= 80) return '#e53935'; // hujan lebat
+    if(kode >= 63) return '#ff7043'; // hujan sedang-lebat
+    if(kode >= 51) return '#66bb6a'; // hujan ringan
+    if(kode >= 45) return '#b3e5fc'; // gerimis/kabut
+    return null; // berawan/cerah = pakai warna default
+  }
+
+  titik.forEach(d=>{
+    let html, size;
+    const kode = cuacaMap[d.nama] ?? -1;
+    const warnaHujan = warnaDariKode(kode);
+
+    if(d.mine){
+      html = `<div style="background:#e05050;width:14px;height:14px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 8px #e05050"></div>`;
+      size = [14,14];
+    } else if(warnaHujan){
+      // Ada hujan — tampilkan dengan warna sesuai intensitas + animasi pulse
+      html = `<div style="background:${warnaHujan};width:13px;height:13px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 6px ${warnaHujan}"></div>`;
+      size = [13,13];
+    } else if(d.ket.startsWith('Ngadiluwih')){
+      html = `<div style="background:#1a6fc8;width:9px;height:9px;border-radius:50%;border:2px solid #fff"></div>`;
+      size = [9,9];
+    } else if(d.ket === 'Kota Kediri'){
+      html = `<div style="background:#f5c518;width:11px;height:11px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 4px #f5c518"></div>`;
+      size = [11,11];
+    } else {
+      html = `<div style="background:#fff;width:9px;height:9px;border-radius:50%;border:2px solid #1a6fc8"></div>`;
+      size = [9,9];
+    }
+
+    const {icon:_,desc} = wmoInfo(kode >= 0 ? kode : 3);
+    const cuacaLabel = kode >= 0 ? `<br><small style="color:${warnaHujan||'#aaa'}">${desc}</small>` : '';
+    const icon = L.divIcon({html, iconSize:size, iconAnchor:[size[0]/2, size[1]/2], className:''});
+    L.marker([d.lat,d.lon],{icon})
+      .addTo(mapKediri)
+      .bindPopup(`<b>${d.nama}</b><br><small>${d.ket}</small>${cuacaLabel}`);
+  });
+
+  // Load radar
+  if(radarFrames.length){
+    showFrameKediri(radarFrames.length-1);
+    document.getElementById('frame-slider-kediri').max   = radarFrames.length-1;
+    document.getElementById('frame-slider-kediri').value = radarFrames.length-1;
+  }
+}
+
+function showFrameKediri(idx){
+  if(!radarFrames.length||!mapKediri) return;
+  if(radarLayerKediri) mapKediri.removeLayer(radarLayerKediri);
+  const f = radarFrames[idx];
+  const color = document.getElementById('color-select')?.value || '2';
+  radarLayerKediri = L.tileLayer(
+    `https://tilecache.rainviewer.com${f.path}/256/{z}/{x}/{y}/${color}/1_1.png`,
+    {opacity:0.75, maxNativeZoom:7, maxZoom:18, attribution:'RainViewer'}
+  ).addTo(mapKediri);
+  const t = new Date(f.time*1000);
+  document.getElementById('frame-label-kediri').textContent =
+    t.toLocaleString('id-ID',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})+' WIB';
+  document.getElementById('frame-slider-kediri').value = idx;
+}
+
+function goToFrameKediri(val){ showFrameKediri(parseInt(val)); }
+
+function togglePlayKediri(){
+  playingKediri = !playingKediri;
+  document.getElementById('play-btn-kediri').textContent = playingKediri ? '⏸ Pause' : '▶ Play';
+  if(playingKediri){
+    let fi = parseInt(document.getElementById('frame-slider-kediri').value);
+    playTimerKediri = setInterval(()=>{
+      fi = (fi+1) % radarFrames.length;
+      showFrameKediri(fi);
+    }, 600);
+  } else {
+    clearInterval(playTimerKediri);
+  }
+}
+
+async function openKediriModal(){
+  document.getElementById('modal-kediri').classList.add('open');
+  document.getElementById('kec-summary').textContent='Memuat...';
+  document.getElementById('kec-grid').innerHTML='<div class="loading">⏳ Memuat data kecamatan Kediri...</div>';
+  try{
+    const res = await fetch('/api/kediri');
+    kecData = await res.json();
+    document.getElementById('filter-wilayah').value = '';
+    document.getElementById('filter-kondisi').value = '';
+    renderKecamatan();
+    // Kalau tab radar aktif, init atau refresh peta
+    const radarTabActive = document.getElementById('mtab-content-radar').style.display !== 'none';
+    if(radarTabActive){
+      if(!mapKediri){
+        initMapKediri();
+      } else {
+        // Hapus semua marker lama dan render ulang
+        mapKediri.eachLayer(l=>{ if(l instanceof L.Marker) mapKediri.removeLayer(l); });
+        renderMarkersKediri();
+        setTimeout(()=>mapKediri.invalidateSize(), 100);
+      }
+    }
+  }catch(e){
+    document.getElementById('kec-grid').innerHTML=
+      `<div class="loading" style="color:#e05050">❌ ${e.message}</div>`;
+  }
+}
+
+function renderKecamatan(){
+  const filterWil  = document.getElementById('filter-wilayah').value;
+  const filterKond = document.getElementById('filter-kondisi').value;
+  const grid = document.getElementById('kec-grid');
+
+  let filtered = kecData.filter(k => {
+    if(filterWil){
+      // Kab. Kediri include desa-desa Ngadiluwih juga
+      if(filterWil === 'Kab. Kediri'){
+        if(k.wilayah !== 'Kab. Kediri' && k.wilayah !== 'Ngadiluwih') return false;
+      } else {
+        if(k.wilayah !== filterWil) return false;
+      }
+    }
+    if(filterKond && k.data){
+      const code = k.data.kode_cuaca;
+      if(filterKond==='hujan'   && !(code>=51&&code<=99)) return false;
+      if(filterKond==='berawan' && !(code>=3&&code<=50))  return false;
+      if(filterKond==='cerah'   && !(code<=2))            return false;
+    }
+    return true;
+  });
+
+  // Hitung ringkasan
+  const total  = filtered.length;
+  const hujan  = filtered.filter(k=>k.data&&k.data.kode_cuaca>=51).length;
+  const berawan= filtered.filter(k=>k.data&&k.data.kode_cuaca>=3&&k.data.kode_cuaca<=50).length;
+  const cerah  = filtered.filter(k=>k.data&&k.data.kode_cuaca<=2).length;
+  document.getElementById('kec-summary').textContent=
+    `${total} kecamatan | ⛈ ${hujan} hujan | ⛅ ${berawan} berawan | ☀ ${cerah} cerah`;
+
+  grid.innerHTML='';
+  if(!filtered.length){
+    grid.innerHTML='<div class="loading">Tidak ada data sesuai filter.</div>';
+    return;
+  }
+
+  // Urutkan: hujan petir dulu, hujan, berawan, cerah
+  filtered.sort((a,b)=>{
+    const ca = a.data?.kode_cuaca??999;
+    const cb = b.data?.kode_cuaca??999;
+    return cb - ca;
+  });
+
+  filtered.forEach(k=>{
+    const card = document.createElement('div');
+    card.className = 'kec-card';
+    if(!k.data||k.error){
+      card.innerHTML=`<h4>${k.nama}</h4><div class="kec-wilayah">${k.wilayah}</div>
+        <div class="kec-icon">❓</div><div class="kec-desc" style="color:#e05050">Gagal</div>`;
+    }else{
+      const d = k.data;
+      const {icon,desc} = wmoInfo(d.kode_cuaca);
+      if(d.kode_cuaca>=80) card.classList.add('petir-card');
+      else if(d.kode_cuaca>=51) card.classList.add('hujan-card');
+      card.innerHTML=`
+        <h4>${k.nama}</h4>
+        <div class="kec-wilayah">${k.wilayah}</div>
+        <div class="kec-icon">${icon}</div>
+        <div class="kec-desc">${desc}</div>
+        <div class="kec-detail">
+          🌡️ <span>${d.suhu}°C</span> &nbsp;
+          💧 <span>${d.kelembaban}%</span><br>
+          💨 <span>${d.angin} km/h ${arahAnginTeks(d.arah_angin)}</span>
+        </div>`;
+    }
+    grid.appendChild(card);
+  });
+}
+
+function closeModal(e){
+  if(e.target.id==='modal-kediri')
+    document.getElementById('modal-kediri').classList.remove('open');
+}
+
+// MODAL GENERIK (Tulungagung & Blitar)
+let detailData = [], detailEndpoint = '', detailNama = '';
+
+const WILAYAH_OPTIONS = {
+  tulungagung: ['Kota Tulungagung','Kab. Tulungagung'],
+  blitar:      ['Kota Blitar','Kab. Blitar'],
+};
+
+async function openDetailModal(endpoint, nama){
+  detailEndpoint = endpoint;
+  detailNama     = nama;
+  document.getElementById('modal-detail').classList.add('open');
+  document.getElementById('modal-detail-title').textContent = `📍 Detail Cuaca Kecamatan — ${nama}`;
+  document.getElementById('detail-summary').textContent = 'Memuat...';
+  document.getElementById('detail-kec-grid').innerHTML = '<div class="loading">⏳ Memuat data kecamatan...</div>';
+
+  // Isi filter wilayah
+  const sel = document.getElementById('filter-detail-wilayah');
+  sel.innerHTML = '<option value="">Semua</option>';
+  (WILAYAH_OPTIONS[endpoint]||[]).forEach(w=>{
+    sel.innerHTML += `<option value="${w}">${w}</option>`;
+  });
+  sel.value = '';
+  document.getElementById('filter-detail-kondisi').value = '';
+
+  await reloadDetailModal();
+}
+
+async function reloadDetailModal(){
+  document.getElementById('detail-summary').textContent = 'Memuat...';
+  document.getElementById('detail-kec-grid').innerHTML = '<div class="loading">⏳ Memuat...</div>';
+  try{
+    const res = await fetch(`/api/${detailEndpoint}`);
+    detailData = await res.json();
+    renderDetailKec();
+  }catch(e){
+    document.getElementById('detail-kec-grid').innerHTML =
+      `<div class="loading" style="color:#e05050">❌ ${e.message}</div>`;
+  }
+}
+
+function renderDetailKec(){
+  const filterWil  = document.getElementById('filter-detail-wilayah').value;
+  const filterKond = document.getElementById('filter-detail-kondisi').value;
+  const grid = document.getElementById('detail-kec-grid');
+
+  let filtered = detailData.filter(k=>{
+    if(filterWil && k.wilayah !== filterWil) return false;
+    if(filterKond && k.data){
+      const c = k.data.kode_cuaca;
+      if(filterKond==='hujan'   && !(c>=51&&c<=99)) return false;
+      if(filterKond==='berawan' && !(c>=3&&c<=50))  return false;
+      if(filterKond==='cerah'   && !(c<=2))          return false;
+    }
+    return true;
+  });
+
+  const hujan   = filtered.filter(k=>k.data&&k.data.kode_cuaca>=51).length;
+  const berawan = filtered.filter(k=>k.data&&k.data.kode_cuaca>=3&&k.data.kode_cuaca<=50).length;
+  const cerah   = filtered.filter(k=>k.data&&k.data.kode_cuaca<=2).length;
+  document.getElementById('detail-summary').textContent =
+    `${filtered.length} kecamatan | ⛈ ${hujan} hujan | ⛅ ${berawan} berawan | ☀ ${cerah} cerah`;
+
+  filtered.sort((a,b)=>(b.data?.kode_cuaca??0)-(a.data?.kode_cuaca??0));
+  grid.innerHTML = '';
+
+  if(!filtered.length){
+    grid.innerHTML='<div class="loading">Tidak ada data sesuai filter.</div>';
+    return;
+  }
+
+  filtered.forEach(k=>{
+    const card = document.createElement('div');
+    card.className = 'kec-card';
+    if(!k.data||k.error){
+      card.innerHTML=`<h4>${k.nama}</h4><div class="kec-wilayah">${k.wilayah}</div>
+        <div class="kec-icon">❓</div><div class="kec-desc" style="color:#e05050">Gagal</div>`;
+    }else{
+      const d = k.data;
+      const {icon,desc} = wmoInfo(d.kode_cuaca);
+      if(d.kode_cuaca>=80) card.classList.add('petir-card');
+      else if(d.kode_cuaca>=51) card.classList.add('hujan-card');
+      card.innerHTML=`
+        <h4>${k.nama}</h4>
+        <div class="kec-wilayah">${k.wilayah}</div>
+        <div class="kec-icon">${icon}</div>
+        <div class="kec-desc">${desc}</div>
+        <div class="kec-detail">
+          🌡️ <span>${d.suhu}°C</span> &nbsp;
+          💧 <span>${d.kelembaban}%</span><br>
+          💨 <span>${d.angin} km/h ${arahAnginTeks(d.arah_angin)}</span>
+        </div>`;
+    }
+    grid.appendChild(card);
+  });
+}
+
+function closeModalDetail(e){
+  if(e.target.id==='modal-detail')
+    document.getElementById('modal-detail').classList.remove('open');
+}
+
+// AUTO REFRESH
+let cd=300;
+setInterval(()=>{
+  cd--;
+  document.getElementById('countdown').textContent=cd;
+  if(cd<=0){refreshAll();cd=300;}
+},1000);
+
+function refreshAll(){
+  loadRainViewer();
+  refreshKota();
+  document.getElementById('lastupdate').textContent=new Date().toLocaleTimeString('id-ID');
+}
+
+refreshAll();
+</script>
+</body>
+</html>
